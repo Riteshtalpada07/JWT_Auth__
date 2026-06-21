@@ -12,7 +12,7 @@ The API stores users in MongoDB and uses JSON Web Tokens for authentication. Acc
 
 - User registration with username, email, and password
 - Email verification using generated OTP
-- OTP sent through Gmail using Nodemailer OAuth2
+- OTP sent through Gmail using Nodemailer and App Password authentication
 - Password hashing with SHA-256
 - Login with email and password
 - JWT access token generation
@@ -32,8 +32,8 @@ The API stores users in MongoDB and uses JSON Web Tokens for authentication. Acc
 - **Framework:** Express.js
 - **Database:** MongoDB
 - **ODM:** Mongoose
-- **Authentication:** JSON Web Token
-- **Email:** Nodemailer with Gmail OAuth2
+- **Authentication:** JWT (JSON Web Token)
+- **Email:** Nodemailer with Gmail SMTP
 - **Environment Variables:** dotenv
 - **Request Logging:** Morgan
 - **Cookie Parsing:** cookie-parser
@@ -49,15 +49,15 @@ jwt-authentication/
 │   ├── config/
 │   │   ├── config.js
 │   │   └── database.js
-│   ├── controlers/
-│   │   └── auth.controler.js
+│   ├── controllers/
+│   │   └── auth.controller.js
 │   ├── models/
 │   │   ├── otp.model.js
 │   │   ├── session.model.js
 │   │   └── user.model.js
 │   ├── routes/
 │   │   └── auth.routes.js
-│   ├── servecies/
+│   ├── services/
 │   │   └── email.service.js
 │   └── utils/
 │       └── utils.js
@@ -71,24 +71,41 @@ jwt-authentication/
 Create a `.env` file in the project root.
 
 ```env
+PORT=3000
+
 MONGO_URI=
+
 JWT_SECRET=
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GOOGLE_REFRESH_TOKEN=
+
 GOOGLE_USER=
+GOOGLE_APP_PASSWORD=
 ```
 
 ### Variable Description
 
 | Variable | Description |
-| --- | --- |
-| `MONGO_URI` | MongoDB connection URI |
-| `JWT_SECRET` | Secret key used to sign and verify JWTs |
-| `GOOGLE_CLIENT_ID` | Gmail OAuth2 client ID |
-| `GOOGLE_CLIENT_SECRET` | Gmail OAuth2 client secret |
-| `GOOGLE_REFRESH_TOKEN` | Gmail OAuth2 refresh token |
-| `GOOGLE_USER` | Gmail account used to send OTP emails |
+|----------|-------------|
+| PORT | Server port number |
+| MONGO_URI | MongoDB connection URI |
+| JWT_SECRET | Secret key used to sign and verify JWTs |
+| GOOGLE_USER | Gmail account used to send OTP emails |
+| GOOGLE_APP_PASSWORD | Gmail App Password used by Nodemailer |
+
+## Gmail Setup
+
+To send OTP emails through Gmail:
+
+1. Enable 2-Step Verification on your Google account.
+2. Generate a Gmail App Password.
+3. Copy the generated 16-character password.
+4. Add it to your `.env` file.
+
+Example:
+
+```env
+GOOGLE_USER=yourgmail@gmail.com
+GOOGLE_APP_PASSWORD=abcdefghijklmnop
+```
 
 ## Installation
 
@@ -110,9 +127,13 @@ Start without Nodemon:
 node server.js
 ```
 
-The server listens on port `3000`.
+The server runs on:
 
-Default API base URL:
+```txt
+http://localhost:3000
+```
+
+Base API URL:
 
 ```txt
 http://localhost:3000/api/auth
@@ -126,7 +147,7 @@ http://localhost:3000/api/auth
 POST /api/auth/register
 ```
 
-Request body:
+Request Body:
 
 ```json
 {
@@ -136,17 +157,23 @@ Request body:
 }
 ```
 
-Description: Creates a new user, stores a hashed password, generates an OTP, stores the OTP hash, and sends the OTP to the user's email.
+Description:
+
+- Creates a new user
+- Hashes the password
+- Generates an OTP
+- Stores the OTP hash
+- Sends the OTP email
 
 ---
 
 ### Verify Email
 
 ```http
-GET /api/auth/verify-email
+POST /api/auth/verify-email
 ```
 
-Request body:
+Request Body:
 
 ```json
 {
@@ -155,7 +182,10 @@ Request body:
 }
 ```
 
-Description: Verifies the user's email using the OTP and marks the user as verified.
+Description:
+
+- Verifies the OTP
+- Marks the user as verified
 
 ---
 
@@ -165,7 +195,7 @@ Description: Verifies the user's email using the OTP and marks the user as verif
 POST /api/auth/login
 ```
 
-Request body:
+Request Body:
 
 ```json
 {
@@ -174,7 +204,7 @@ Request body:
 }
 ```
 
-Response includes:
+Response:
 
 ```json
 {
@@ -187,7 +217,12 @@ Response includes:
 }
 ```
 
-Description: Authenticates the user, creates an access token and refresh token, stores the refresh token hash in the sessions collection, and sets the refresh token as an HTTP-only cookie.
+Description:
+
+- Authenticates the user
+- Generates access and refresh tokens
+- Stores a hashed refresh token in the database
+- Sets a refresh token HTTP-only cookie
 
 ---
 
@@ -195,10 +230,17 @@ Description: Authenticates the user, creates an access token and refresh token, 
 
 ```http
 GET /api/auth/getme
+```
+
+Headers:
+
+```http
 Authorization: Bearer ACCESS_TOKEN_HERE
 ```
 
-Description: Returns the authenticated user's profile using the access token.
+Description:
+
+Returns the authenticated user's profile.
 
 ---
 
@@ -208,7 +250,9 @@ Description: Returns the authenticated user's profile using the access token.
 GET /api/auth/refresh-token
 ```
 
-Description: Uses the refresh token cookie to create a new access token and rotate the refresh token.
+Description:
+
+Uses the refresh token cookie to create a new access token and rotate the refresh token.
 
 ---
 
@@ -218,7 +262,9 @@ Description: Uses the refresh token cookie to create a new access token and rota
 GET /api/auth/logout
 ```
 
-Description: Revokes the current session and clears the refresh token cookie.
+Description:
+
+Revokes the current session and clears the refresh token cookie.
 
 ---
 
@@ -228,18 +274,20 @@ Description: Revokes the current session and clears the refresh token cookie.
 GET /api/auth/logout-all
 ```
 
-Description: Revokes all active sessions for the authenticated user and clears the refresh token cookie.
+Description:
+
+Revokes all active sessions for the authenticated user and clears the refresh token cookie.
 
 ## Authentication Flow
 
 1. User registers with username, email, and password.
-2. Backend creates the user and sends an OTP email.
-3. User verifies email by submitting the OTP.
+2. Backend creates the account and sends an OTP email.
+3. User verifies the email using the OTP.
 4. User logs in with email and password.
-5. Backend returns an access token and stores a refresh token in an HTTP-only cookie.
-6. Client sends the access token in the `Authorization` header for protected requests.
-7. When the access token expires, the client calls the refresh token route.
-8. User can logout from the current device or all devices.
+5. Backend returns an access token and sets a refresh token cookie.
+6. Client sends the access token in the Authorization header.
+7. When the access token expires, the client calls the refresh token endpoint.
+8. User can logout from one device or all devices.
 
 ## Database Models
 
@@ -247,44 +295,57 @@ Description: Revokes all active sessions for the authenticated user and clears t
 
 Collection: `users`
 
-Fields:
-
-- `username`: required, unique
-- `email`: required, unique
-- `password`: required, stored as a SHA-256 hash
-- `verified`: boolean, default `false`
+| Field | Description |
+|---------|-------------|
+| username | Unique username |
+| email | Unique email |
+| password | SHA-256 hashed password |
+| verified | Email verification status |
 
 ### OTP Model
 
 Collection: `otps`
 
-Fields:
-
-- `email`: required
-- `user`: reference to `users`
-- `otpHash`: required SHA-256 hash of the generated OTP
-- `timestamps`: enabled
+| Field | Description |
+|---------|-------------|
+| email | User email |
+| user | Reference to user |
+| otpHash | SHA-256 hashed OTP |
+| timestamps | Enabled |
 
 ### Session Model
 
 Collection: `sessions`
 
-Fields:
+| Field | Description |
+|---------|-------------|
+| user | Reference to user |
+| refreshTokenHash | SHA-256 hashed refresh token |
+| ip | Login IP address |
+| userAgent | Browser/device information |
+| revoked | Session revocation status |
+| timestamps | Enabled |
 
-- `user`: reference to `users`
-- `refreshTokenHash`: required SHA-256 hash of the refresh token
-- `ip`: IP address of the login request
-- `userAgent`: browser/device user agent
-- `revoked`: boolean, default `false`
-- `timestamps`: enabled
+## Security Notes
 
-## Important Notes
+- Passwords are hashed using SHA-256.
+- OTPs are stored as SHA-256 hashes.
+- Refresh tokens are stored as hashed values in the database.
+- Refresh token cookies should use:
+  - `httpOnly: true`
+  - `secure: true`
+  - `sameSite: "strict"`
+- For production applications, use bcrypt or Argon2 instead of SHA-256 for passwords.
+- Always use HTTPS in production.
 
-- The application uses SHA-256 hashing for passwords and OTPs. For production, use a password hashing library such as bcrypt or Argon2.
-- The refresh token cookie is configured as `httpOnly`, `secure`, and `strict`. In production, use HTTPS so secure cookies work correctly.
-- The email service uses Gmail OAuth2, so Google OAuth credentials are required before email sending works.
-- The project currently has no test script configured.
-- The current entry file is `server.js`.
+## Future Improvements
+
+- Replace SHA-256 password hashing with bcrypt
+- Add password reset functionality
+- Add email templates
+- Add rate limiting
+- Add Swagger API documentation
+- Add automated tests
 
 ## License
 

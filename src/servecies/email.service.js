@@ -2,14 +2,11 @@ import nodemailer from "nodemailer"
 import config from "../config/config.js"
 
 const transporter = nodemailer.createTransport({
-    service:'gmail',
-    auth:{
-        type:'OAuth2',
-        user:config.GOOGLE_USER,
-        clientId:config.GOOGLE_CLIENT_ID,
-        clientSecret:config.GOOGLE_CLIENT_SECRET,
-        refreshToken:config.GOOGLE_REFRESH_TOKEN
-    }
+    service: "gmail",
+    auth: {
+        user: process.env.GOOGLE_USER,
+        pass: process.env.GOOGLE_APP_PASSWORD,
+    },
 });
 
 // Verify the connection configuration
